@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rubik's Pro - Ultimate Edition</title>
+    <style>
+        body { 
+            margin: 0; 
+            /* ADD YOUR IMAGE URL BELOW */
+            background-image: url('https://www.thepokehive.com/cdn/shop/files/Screenshot2024-08-14124141.png?v=1723657431'); 
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            overflow: hidden; 
+            font-family: 'Segoe UI', sans-serif; 
+        }
+        #ui { position: absolute; top: 20px; left: 20px; color: rgba(255,255,255,0.9); pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+        .controls { margin-top: 15px; pointer-events: auto; display: flex; gap: 10px; }
+        button { 
+            background: rgba(255, 255, 255, 0.1); 
+            color: white; 
+            border: 1px solid rgba(255, 255, 255, 0.3); 
+            padding: 8px 20px; 
+            cursor: pointer; 
+            border-radius: 4px; 
+            backdrop-filter: blur(5px);
+            transition: all 0.2s; 
+        }
+        button:hover { background: rgba(255, 255, 255, 0.25); border-color: #fff; }
+        kbd { background: #222; padding: 3px 8px; border-radius: 5px; border: 1px solid #444; color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h2 style="margin:0 0 5px 0; letter-spacing: 2px;">RUBIK'S PRO</h2>
+        <p style="font-size: 14px; opacity: 0.8;"><kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd> to Rotate | <kbd>Shift</kbd> Reverse</p>
+        
+        <div class="controls">
+            <button onclick="initCube(2)">2x2</button>
+            <button onclick="initCube(3)">3x3</button>
+            <button onclick="initCube(4)">4x4</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        let currentSize = 3;
+        let cubies = [];
+        let isAnimating = false;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        // renderer alpha: true allows the CSS background to show through
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        const headlight = new THREE.PointLight(0xffffff, 1.2, 100);
+        camera.add(headlight);
+        scene.add(camera);
+
+        const sideLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        sideLight.position.set(-10, 10, -10);
+        scene.add(sideLight);
+
+        const colorPalette = {
+            right: 0xdf0000, left: 0xff5800, top: 0xffffff,
+            bottom: 0xffff00, front: 0x0045ad, back: 0x32CD32, inside: 0x050505
+        };
+
+        function createCubie(x, y, z, sizeN) {
+            const geometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+            const offset = (sizeN - 1) / 2;
+
+            const shinyConfig = {
+                roughness: 0.05,
+                metalness: 0.3,
+            };
+
+            const mats = [
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(x - offset) < 0.1 ? colorPalette.right : colorPalette.inside }),
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(x + offset) < 0.1 ? colorPalette.left : colorPalette.inside }),
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(y - offset) < 0.1 ? colorPalette.top : colorPalette.inside }),
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(y + offset) < 0.1 ? colorPalette.bottom : colorPalette.inside }),
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(z - offset) < 0.1 ? colorPalette.front : colorPalette.inside }),
+                new THREE.MeshStandardMaterial({ ...shinyConfig, color: Math.abs(z + offset) < 0.1 ? colorPalette.back : colorPalette.inside }),
+            ];
+
+            const cubie = new THREE.Mesh(geometry, mats);
+            cubie.position.set(x, y, z);
+            
+            const edgeGeo = new THREE.EdgesGeometry(geometry);
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 });
+            cubie.add(new THREE.LineSegments(edgeGeo, edgeMat));
+
+            return cubie;
+        }
+
+        function initCube(n) {
+            if (isAnimating) return;
+            cubies.forEach(c => scene.remove(c));
+            cubies = [];
+            currentSize = n;
+
+            const offset = (n - 1) / 2;
+            for (let x = 0; x < n; x++) {
+                for (let y = 0; y < n; y++) {
+                    for (let z = 0; z < n; z++) {
+                        if (x > 0 && x < n-1 && y > 0 && y < n-1 && z > 0 && z < n-1) continue;
+                        const c = createCubie(x - offset, y - offset, z - offset, n);
+                        scene.add(c);
+                        cubies.push(c);
+                    }
+                }
+            }
+            const dist = n * 2.5 + 2;
+            camera.position.set(dist, dist, dist);
+            controls.update();
+        }
+
+        function rotateLayer(axis, layerValue, angle) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            const group = new THREE.Group();
+            scene.add(group);
+
+            const movingCubies = cubies.filter(c => Math.abs(c.position[axis] - layerValue) < 0.1);
+            movingCubies.forEach(c => group.attach(c));
+
+            const duration = 180;
+            const startTime = performance.now();
+
+            function animateRotate() {
+                const now = performance.now();
+                const progress = Math.min((now - startTime) / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                group.rotation[axis] = ease * angle;
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateRotate);
+                } else {
+                    group.updateMatrixWorld();
+                    movingCubies.forEach(c => {
+                        scene.attach(c);
+                        c.position.x = Math.round(c.position.x * 2) / 2;
+                        c.position.y = Math.round(c.position.y * 2) / 2;
+                        c.position.z = Math.round(c.position.z * 2) / 2;
+                    });
+                    scene.remove(group);
+                    isAnimating = false;
+                }
+            }
+            animateRotate();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const move = e.key.toUpperCase();
+            const angle = e.shiftKey ? Math.PI / 2 : -Math.PI / 2;
+            const limit = (currentSize - 1) / 2;
+
+            switch(move) {
+                case 'U': rotateLayer('y', limit, angle); break;
+                case 'D': rotateLayer('y', -limit, -angle); break;
+                case 'L': rotateLayer('x', -limit, angle); break;
+                case 'R': rotateLayer('x', limit, -angle); break;
+                case 'F': rotateLayer('z', limit, angle); break;
+                case 'B': rotateLayer('z', -limit, -angle); break;
+            }
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        initCube(3);
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
